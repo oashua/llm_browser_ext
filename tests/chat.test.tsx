@@ -2,6 +2,7 @@
 import { render } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Chat } from '../src/sidepanel/components/Chat'
+import { installChromeMock } from './mocks/chrome'
 import type { WireMessage } from '../src/shared/types'
 
 const MESSAGES: WireMessage[] = [
@@ -25,6 +26,22 @@ let container: HTMLDivElement
 beforeEach(() => {
   container = document.createElement('div')
   document.body.append(container)
+  // Chat 挂载即访问 chrome.runtime/storage（划词注入），提供空实现；
+  // 划词组测试内会再 installChromeMock 覆盖为带暂存数据的版本
+  const session = new Map<string, unknown>()
+  installChromeMock({
+    runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
+    storage: {
+      local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      session: {
+        get: async (key: string) => (session.has(key) ? { [key]: session.get(key) } : {}),
+        set: async () => {},
+        remove: async (key: string) => {
+          session.delete(key)
+        },
+      },
+    },
+  })
 })
 afterEach(() => container.remove())
 
@@ -60,5 +77,60 @@ describe('Chat 自动滚动（stick-to-bottom）', () => {
     render(<Chat {...PROPS} streamingText="正在回答…" />, container)
     await flushEffects()
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+})
+
+describe('Chat 划词提问注入', () => {
+  function messageListeners(): Array<(msg: { type: string; text?: string }) => void> {
+    return (chrome.runtime.onMessage.addListener as ReturnType<typeof vi.fn>).mock.calls.map(
+      (c) => c[0],
+    )
+  }
+
+  it('面板启动时消费 session 暂存的选中文字，以引用形式填入输入框并聚焦', async () => {
+    const session = new Map([['pendingSelection', '涌现能力']])
+    installChromeMock({
+      runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
+      storage: {
+        local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+        session: {
+          get: async (key: string) => (session.has(key) ? { [key]: session.get(key) } : {}),
+          set: async () => {},
+          remove: async (key: string) => {
+            session.delete(key)
+          },
+        },
+      },
+    })
+    render(<Chat {...PROPS} />, container)
+    await flushEffects()
+    const input = container.querySelector('textarea') as HTMLTextAreaElement
+    expect(input.value).toBe('> 涌现能力\n\n')
+    expect(input.selectionStart).toBe(input.value.length)
+  })
+
+  it('面板已打开时，实时消息同样注入输入框', async () => {
+    const session = new Map()
+    const addListener = vi.fn()
+    installChromeMock({
+      runtime: { onMessage: { addListener, removeListener: vi.fn() } },
+      storage: {
+        local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+        session: {
+          get: async (key: string) => (session.has(key) ? { [key]: session.get(key) } : {}),
+          set: async () => {},
+          remove: async (key: string) => {
+            session.delete(key)
+          },
+        },
+      },
+    })
+    render(<Chat {...PROPS} />, container)
+    await flushEffects()
+    const input = container.querySelector('textarea') as HTMLTextAreaElement
+    input.value = ''
+    for (const l of messageListeners()) l({ type: 'selection', text: '一段术语' })
+    await flushEffects()
+    expect(input.value).toBe('> 一段术语\n\n')
   })
 })

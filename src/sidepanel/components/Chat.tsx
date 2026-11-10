@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks'
+import { consumePendingSelection } from '../../background/selectionMenu'
 import type { ToolResultBlock, WireMessage } from '../../shared/types'
 import { IconSend, IconStop, IconTrash } from './icons'
 import { renderMarkdown } from './Markdown'
@@ -52,6 +53,29 @@ export function Chat(props: ChatProps) {
       }
     }
   }
+
+  // 划词提问注入：面板启动时消费 session 暂存；面板已开时走实时消息。
+  // 两路都汇到 fillSelection，以 markdown 引用形式预填输入框，光标置尾待用户补问题。
+  function fillSelection(text: string): void {
+    const el = inputRef.current
+    if (!el) return
+    el.value = `> ${text}\n\n`
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }
+
+  useEffect(() => {
+    void consumePendingSelection().then((text) => {
+      if (text) fillSelection(text)
+    })
+    const onMsg = (msg: { type?: string; text?: string }): void => {
+      if (msg?.type === 'selection' && msg.text) fillSelection(msg.text)
+    }
+    chrome.runtime.onMessage.addListener(onMsg)
+    return () => chrome.runtime.onMessage.removeListener(onMsg)
+    // fillSelection 只依赖 ref，挂载时注册一次即可
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function send(): void {
     const text = inputRef.current?.value.trim()

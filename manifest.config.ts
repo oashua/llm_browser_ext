@@ -8,6 +8,6 @@ export default defineManifest({
   action: {},
   side_panel: { default_path: 'src/sidepanel/index.html' },
   background: { service_worker: 'src/background/index.ts', type: 'module' },
-  permissions: ['sidePanel', 'storage', 'scripting', 'tabs'],
+  permissions: ['sidePanel', 'storage', 'scripting', 'tabs', 'contextMenus'],
   host_permissions: ['<all_urls>'],
 })
