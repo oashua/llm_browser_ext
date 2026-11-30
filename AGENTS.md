@@ -50,7 +50,7 @@ src/
         ├── loop.ts         # 主循环：SSE 流式 → tool_use 分发 → tool_result 回传 → 直到 end_turn（上限 20 hops）
         ├── anthropic.ts    # /v1/messages SSE 客户端
         ├── context.ts      # 页面内容 → system 上下文块（<page>…</page>，超长截断）
-        ├── tools/          # 内置工具注册表：页面文本/HTML、截图、图片、标签页、设置、浏览数据（开关保护）、下载/通知/朗读
+        ├── tools/          # 内置工具注册表：页面文本/HTML、截图、图片、标签页、设置、浏览数据（开关保护）、打开标签页/下载/通知/朗读
         └── mcp/            # MCP client（streamable HTTP；工具命名 mcp__<server>__<tool>）
             ├── oauth.ts    # OAuth 2.0 + PKCE：RFC 9470/8414 发现 → RFC 7591 动态注册 → chrome.identity 授权
             └── auth.ts     # McpOAuthProvider：token 自动刷新/轮换/失效清理，写回 storage.local 键 mcpAuth
@@ -66,7 +66,7 @@ docs/superpowers/           # 设计文档与实现计划
 - 会话与配置存 `chrome.storage.local`（键 `settings` / `session`）；单会话，重启恢复。
 - MCP OAuth（个人账号，如 Notion）：设置面板显式点「登录」触发，chrome.identity.launchWebAuthFlow 弹授权窗（redirect 为 chromiumapp.org）；凭证按 server 名存 `chrome.storage.local` 键 `mcpAuth`，与 settings 分离；transport 每请求带 Bearer，401 刷新后重试一次，invalid_grant 清凭证要求重登。静态 token 走 headers 路径不变。
 - Notion hosted MCP 2026-08 起拒绝扩展 Origin（403 Invalid Origin，见 notion-mcp-server#343）：transport 收到该错误时用 `chrome.declarativeNetRequest` 会话规则移除发往该 host、由本扩展发起请求的 Origin 头后自动重试（窄规则 initiator 限定 → host 级降级各一次）；权限 `declarativeNetRequestWithHostAccess` 复用已有 `<all_urls>` host 权限，规则浏览器重启即清、按 host 惰性合并。
-- 隐私边界模式：高危能力按设置开关注册工具且不可经对话开启——`allowTabEnumeration`（list_tabs/read_tab）、`allowBrowserDataAccess`（search_history/search_bookmarks/list_recently_closed）；下载/通知/TTS 为用户显式请求型输出工具，不做开关。
+- 隐私边界模式：高危能力按设置开关注册工具且不可经对话开启——`allowTabEnumeration`（list_tabs/read_tab）、`allowBrowserDataAccess`（search_history/search_bookmarks/list_recently_closed）；下载/通知/TTS/打开新标签页（open_tab，仅 http/https、默认前台，域名自动补 https）为用户显式请求型输出工具，不做开关。
 
 ## 约定
 

@@ -5,13 +5,14 @@ import { downloadTextTool, notifyTool, speakTool } from './localOutput'
 import { pageContentTool, pageHtmlTool, readTabTool } from './pageContent'
 import { screenshotTool } from './screenshot'
 import { getSettingsTool, updateSettingsTool } from './settings'
-import { listTabsTool } from './tabs'
+import { listTabsTool, openTabTool } from './tabs'
 
 // 浏览数据工具仅在设置开启 allowBrowserDataAccess 时注册（默认关闭，隐私边界）
 export function builtinTools(s?: Pick<Settings, 'allowTabEnumeration' | 'allowBrowserDataAccess'>): ToolDef[] {
   const tools = [
     pageContentTool, pageHtmlTool, screenshotTool, imagesTool,
     getSettingsTool, updateSettingsTool,
+    openTabTool, // 打开新标签页：输出型动作（用户显式请求、结果可见），不随枚举开关
     downloadTextTool, notifyTool, speakTool,
   ]
   if (s?.allowTabEnumeration) tools.push(listTabsTool, readTabTool)

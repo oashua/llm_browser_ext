@@ -275,3 +275,74 @@ describe('settings 工具', () => {
     expect(out.isError).toBe(true)
   })
 })
+
+describe('open_tab（新建标签页，输出型动作）', () => {
+  function mockTabsCreate(): Array<{ url?: string; active?: boolean }> {
+    const calls: Array<{ url?: string; active?: boolean }> = []
+    installChromeMock({
+      tabs: {
+        create: async (o: { url?: string; active?: boolean }) => {
+          calls.push(o)
+          return { id: 9, url: o.url ?? '', title: '' }
+        },
+      },
+    })
+    return calls
+  }
+
+  it('打开 http/https 链接，默认前台并回显 tabId', async () => {
+    const calls = mockTabsCreate()
+    const out = await dispatchTool('open_tab', { url: 'https://example.com/a' }, ctx, [])
+    expect(out.isError).toBeFalsy()
+    expect(calls).toEqual([{ url: 'https://example.com/a', active: true }])
+    expect(out.text).toContain('tabId 9')
+  })
+
+  it('域名自动补 https；active:false 后台打开', async () => {
+    const calls = mockTabsCreate()
+    await dispatchTool('open_tab', { url: 'example.com' }, ctx, [])
+    await dispatchTool('open_tab', { url: 'https://example.com', active: false }, ctx, [])
+    expect(calls[0]).toEqual({ url: 'https://example.com', active: true })
+    expect(calls[1]).toEqual({ url: 'https://example.com', active: false })
+  })
+
+  it('省略 url 打开空白新标签页', async () => {
+    const calls = mockTabsCreate()
+    const out = await dispatchTool('open_tab', {}, ctx, [])
+    expect(out.isError).toBeFalsy()
+    expect(calls).toEqual([{ active: true }])
+    expect(out.text).toContain('空白页')
+  })
+
+  it('拒绝非 http/https scheme 与无法识别输入，不产生任何标签页', async () => {
+    const calls = mockTabsCreate()
+    for (const url of ['javascript:alert(1)', 'file:///C:/x', 'chrome://settings', 'data:text/html,x']) {
+      const out = await dispatchTool('open_tab', { url }, ctx, [])
+      expect(out.isError).toBe(true)
+    }
+    // scheme 大小写不敏感：HTTPS:// 放行后单独弹出
+    const upper = await dispatchTool('open_tab', { url: 'HTTPS://example.com' }, ctx, [])
+    expect(upper.isError).toBeFalsy()
+    calls.pop()
+    const bad = await dispatchTool('open_tab', { url: '随便一句话' }, ctx, [])
+    expect(bad.isError).toBe(true)
+    expect(bad.text).toContain('无法识别')
+    expect(calls).toEqual([])
+  })
+
+  it('不受 allowTabEnumeration 开关限制（默认关闭也可用）', async () => {
+    const calls = mockTabsCreate()
+    const out = await dispatchTool('open_tab', { url: 'https://a.com' }, ctx, []) // settings.allowTabEnumeration === false
+    expect(out.isError).toBeFalsy()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('tabs.create 失败时返回错误输出而非抛异常', async () => {
+    installChromeMock({
+      tabs: { create: async () => { throw new Error('Tabs cannot be edited right now') } },
+    })
+    const out = await dispatchTool('open_tab', { url: 'https://a.com' }, ctx, [])
+    expect(out.isError).toBe(true)
+    expect(out.text).toContain('Tabs cannot be edited')
+  })
+})
