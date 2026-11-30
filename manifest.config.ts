@@ -12,6 +12,7 @@ export default defineManifest({
     'sidePanel', 'storage', 'scripting', 'tabs', 'contextMenus', 'clipboardWrite',
     'identity', // MCP OAuth 登录（chrome.identity.launchWebAuthFlow 弹授权窗口）
     'history', 'bookmarks', 'sessions', // 浏览数据（默认关闭，设置开启后才对 agent 可见）
+    'declarativeNetRequestWithHostAccess', // 403 Invalid Origin 自愈：移除扩展 Origin 头（Notion hosted MCP，复用已有 host 权限）
     'downloads', 'notifications', 'tts', // 本地输出：存文件/系统通知/朗读
   ],
   host_permissions: ['<all_urls>'],

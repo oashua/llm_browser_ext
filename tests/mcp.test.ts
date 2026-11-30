@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { McpClient } from '../src/sidepanel/agent/mcp/client'
 import { McpOAuthProvider } from '../src/sidepanel/agent/mcp/auth'
-import { McpHttpTransport, pickResponseForId } from '../src/sidepanel/agent/mcp/transport'
+import { httpErrorMessage, isOriginRejection, McpHttpTransport, pickResponseForId, readErrorDetail } from '../src/sidepanel/agent/mcp/transport'
+import { mcpHostnames, originBypassRule } from '../src/sidepanel/agent/mcp/originBypass'
 import { clearMcpAuthEntry, getMcpAuth, saveMcpAuthEntry } from '../src/shared/storage'
 import type { OAuthAuthResult } from '../src/shared/types'
 import { installChromeMock } from './mocks/chrome'
@@ -191,5 +192,133 @@ describe('mcpAuth 存取', () => {
     expect(Object.keys(await getMcpAuth()).sort()).toEqual(['a', 'b'])
     await clearMcpAuthEntry('a')
     expect(Object.keys(await getMcpAuth())).toEqual(['b'])
+  })
+})
+
+
+describe('错误信息读取（HTTP body 里的 JSON-RPC error 不再被丢弃）', () => {
+  it('优先 error.message / message 字段，最后原文截断；空 body 为空串', async () => {
+    expect(await readErrorDetail(new Response(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'Invalid Origin: abc' } })))).toBe('Invalid Origin: abc')
+    expect(await readErrorDetail(new Response('{"message":"nope"}'))).toBe('nope')
+    expect(await readErrorDetail(new Response('plain text error'))).toBe('plain text error')
+    expect(await readErrorDetail(new Response(null, { status: 401 }))).toBe('')
+  })
+  it('isOriginRejection 匹配 Notion 与常见变体', () => {
+    expect(isOriginRejection('Invalid Origin: abc')).toBe(true)
+    expect(isOriginRejection('origin is not allowed')).toBe(true)
+    expect(isOriginRejection('Origin is disallowed')).toBe(true)
+    expect(isOriginRejection('Forbidden')).toBe(false)
+    expect(isOriginRejection('')).toBe(false)
+  })
+  it('httpErrorMessage 拼接状态码、详情与提示', () => {
+    expect(httpErrorMessage('initialize', 403, 'Invalid Origin: abc')).toBe('MCP initialize HTTP 403：Invalid Origin: abc')
+    expect(httpErrorMessage('initialize', 401, '', '提示')).toBe('MCP initialize HTTP 401（提示）')
+  })
+})
+
+describe('originBypass 规则构造（纯函数）', () => {
+  it('mcpHostnames 去重并忽略非法 URL', () => {
+    expect(mcpHostnames(['https://mcp.notion.com/mcp', 'https://mcp.notion.com/x', 'http://a.com:8080/rpc', 'not a url'])).toEqual(['mcp.notion.com', 'a.com'])
+  })
+  it('规则限定 host + 扩展 initiator + 仅移除 Origin 头', () => {
+    const r = originBypassRule(['mcp.notion.com'], 1, 'ext-id')
+    expect(r.condition.requestDomains).toEqual(['mcp.notion.com'])
+    expect(r.condition.initiatorDomains).toEqual(['ext-id'])
+    expect(r.condition.resourceTypes).toEqual(['xmlhttprequest'])
+    expect(r.action.requestHeaders).toEqual([{ header: 'Origin', operation: 'remove' }])
+    expect(originBypassRule(['a.com'], 2).condition.initiatorDomains).toBeUndefined()
+  })
+})
+
+describe('MCP 403 Invalid Origin 自愈（DNR 去 Origin 重试）', () => {
+  const forbidden = (msg: string) =>
+    new Response(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: msg } }), {
+      status: 403,
+      headers: { 'content-type': 'application/json' },
+    })
+  const ok = (id: number) =>
+    new Response(JSON.stringify({ jsonrpc: '2.0', id, result: { ok: true } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+
+  it('403 Invalid Origin → 安装窄规则（initiator 限定本扩展）并重试成功', async () => {
+    installChromeMock()
+    let calls = 0
+    stubFetch((_u, init) => {
+      calls++
+      const body = JSON.parse(String(init.body))
+      return calls === 1 ? forbidden('Invalid Origin: ext-test-id') : ok(body.id)
+    })
+    await new McpHttpTransport('https://mcp.notion.com/mcp').request('initialize')
+    expect(calls).toBe(2)
+    const rules = await chrome.declarativeNetRequest.getSessionRules()
+    expect(rules).toHaveLength(1)
+    expect(rules[0]).toMatchObject({
+      condition: { requestDomains: ['mcp.notion.com'], initiatorDomains: ['ext-test-id'], resourceTypes: ['xmlhttprequest'] },
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Origin', operation: 'remove' }] },
+    })
+  })
+
+  it('窄规则仍被拒 → 降级 host 级规则再试一次，共 3 次请求', async () => {
+    installChromeMock()
+    let calls = 0
+    stubFetch((_u, init) => {
+      calls++
+      const body = JSON.parse(String(init.body))
+      return calls < 3 ? forbidden('Invalid Origin: ext-test-id') : ok(body.id)
+    })
+    await new McpHttpTransport('https://mcp.notion.com/mcp').request('initialize')
+    expect(calls).toBe(3)
+    const rules = await chrome.declarativeNetRequest.getSessionRules()
+    expect(rules).toHaveLength(2)
+    expect(rules[0].condition!.initiatorDomains!).toEqual(['ext-test-id'])
+    expect(rules[1].condition!.initiatorDomains).toBeUndefined()
+    expect(rules[1].condition!.requestDomains).toEqual(['mcp.notion.com'])
+  })
+
+  it('同一 transport 只自愈一轮：降级后仍 403 则带 body 信息抛错', async () => {
+    installChromeMock()
+    const fetchMock = vi.fn(async () => forbidden('Invalid Origin: ext-test-id'))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(new McpHttpTransport('https://mcp.notion.com/mcp').request('initialize')).rejects.toThrow('HTTP 403：Invalid Origin')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('host 随多个 MCP server 累积合并，不互相覆盖', async () => {
+    installChromeMock()
+    for (const url of ['https://a.example.com/rpc', 'https://b.example.com/rpc']) {
+      let calls = 0
+      stubFetch((_u, init) => {
+        calls++
+        const body = JSON.parse(String(init.body))
+        return calls === 1 ? forbidden('Invalid Origin: ext') : ok(body.id)
+      })
+      await new McpHttpTransport(url).request('initialize')
+    }
+    const rules = await chrome.declarativeNetRequest.getSessionRules()
+    expect(rules[0].condition!.requestDomains!.slice().sort()).toEqual(['a.example.com', 'b.example.com'])
+  })
+
+  it('非 Origin 原因的 403 不装规则，错误信息带服务端原因', async () => {
+    installChromeMock()
+    const fetchMock = vi.fn(async () => forbidden('Forbidden'))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(new McpHttpTransport('https://mcp.example.com/rpc').request('initialize')).rejects.toThrow('MCP initialize HTTP 403：Forbidden')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(await chrome.declarativeNetRequest.getSessionRules()).toEqual([])
+  })
+
+  it('DNR 不可用时保留原始 403 信息与提示，不再重试', async () => {
+    vi.stubGlobal('chrome', undefined)
+    const fetchMock = vi.fn(async () => forbidden('Invalid Origin: ext'))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(new McpHttpTransport('https://mcp.notion.com/mcp').request('initialize')).rejects.toThrow(/declarativeNetRequest/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('其他非 2xx 错误信息包含 body 原文', async () => {
+    stubFetch(() => new Response('nope', { status: 500 }))
+    await expect(new McpHttpTransport('https://mcp.example.com/rpc').request('initialize')).rejects.toThrow('MCP initialize HTTP 500：nope')
   })
 })

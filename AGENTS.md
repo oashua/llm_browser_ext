@@ -65,6 +65,7 @@ docs/superpowers/           # 设计文档与实现计划
 - 工具执行失败不抛异常中断循环，按 Anthropic 规范以 `tool_result is_error: true` 回传。
 - 会话与配置存 `chrome.storage.local`（键 `settings` / `session`）；单会话，重启恢复。
 - MCP OAuth（个人账号，如 Notion）：设置面板显式点「登录」触发，chrome.identity.launchWebAuthFlow 弹授权窗（redirect 为 chromiumapp.org）；凭证按 server 名存 `chrome.storage.local` 键 `mcpAuth`，与 settings 分离；transport 每请求带 Bearer，401 刷新后重试一次，invalid_grant 清凭证要求重登。静态 token 走 headers 路径不变。
+- Notion hosted MCP 2026-08 起拒绝扩展 Origin（403 Invalid Origin，见 notion-mcp-server#343）：transport 收到该错误时用 `chrome.declarativeNetRequest` 会话规则移除发往该 host、由本扩展发起请求的 Origin 头后自动重试（窄规则 initiator 限定 → host 级降级各一次）；权限 `declarativeNetRequestWithHostAccess` 复用已有 `<all_urls>` host 权限，规则浏览器重启即清、按 host 惰性合并。
 - 隐私边界模式：高危能力按设置开关注册工具且不可经对话开启——`allowTabEnumeration`（list_tabs/read_tab）、`allowBrowserDataAccess`（search_history/search_bookmarks/list_recently_closed）；下载/通知/TTS 为用户显式请求型输出工具，不做开关。
 
 ## 约定
