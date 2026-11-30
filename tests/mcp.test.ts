@@ -22,6 +22,7 @@ describe('McpClient', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string | URL, init: RequestInit) => handler(String(url), init)))
   }
 
+
   it('connect 完成 initialize→tools/list，工具以 mcp__server__ 命名空间暴露', async () => {
     stubFetch((_url, init) => {
       const body = JSON.parse(String(init.body))
@@ -67,7 +68,7 @@ describe('McpClient', () => {
     await client.connect()
     const out = await client.toolDefs()[0].execute(
       { q: 'x' },
-      { settings: { baseUrl: '', apiKey: '', model: '', systemPrompt: '', mcpServers: [], maxPageChars: 50000, allowTabEnumeration: false, contextUseRawHtml: false } },
+      { settings: { baseUrl: '', apiKey: '', model: '', systemPrompt: '', mcpServers: [], maxPageChars: 50000, allowTabEnumeration: false, allowBrowserDataAccess: false, contextUseRawHtml: false } },
     )
     expect(out.text).toBe('结果 A')
     expect(out.isError).toBeFalsy()

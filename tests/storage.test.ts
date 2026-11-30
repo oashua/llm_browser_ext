@@ -32,6 +32,8 @@ describe('storage', () => {
     const s = await getSettings()
     expect(s.baseUrl).toBe(DEFAULT_SETTINGS.baseUrl)
     expect(s.maxPageChars).toBe(50000)
+    expect(s.allowTabEnumeration).toBe(false)
+    expect(s.allowBrowserDataAccess).toBe(false)
     expect(s.systemPrompt.length).toBeGreaterThan(100)
   })
 

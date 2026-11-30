@@ -10,7 +10,8 @@ afterEach(() => {
 })
 
 const settings: Settings = {
-  baseUrl: '', apiKey: '', model: '', systemPrompt: '', mcpServers: [], maxPageChars: 50000, allowTabEnumeration: false, contextUseRawHtml: false,
+  baseUrl: '', apiKey: '', model: '', systemPrompt: '', mcpServers: [], maxPageChars: 50000,
+  allowTabEnumeration: false, allowBrowserDataAccess: false, contextUseRawHtml: false,
 }
 const ctx: ToolContext = { settings, currentTabId: 1 }
 
@@ -44,6 +45,130 @@ describe('fetchPageContent', () => {
   it('chrome:// 内部页面拒绝提取', async () => {
     mockChromeForTabs()
     await expect(fetchPageContent(2)).rejects.toThrow('不支持内容提取')
+  })
+})
+
+describe('浏览数据工具（历史/书签/最近关闭）', () => {
+  const onCtx = { ...ctx, settings: { ...settings, allowBrowserDataAccess: true } }
+
+  function mockChromeForBrowserData(): void {
+    installChromeMock({
+      history: {
+        search: async () => [
+          { title: 'Vite 文档', url: 'https://vite.dev/guide/', lastVisitTime: 1763000000000, visitCount: 3 },
+          { title: '', url: 'https://example.com/x', lastVisitTime: undefined },
+        ],
+      },
+      bookmarks: {
+        getTree: async () => [
+          {
+            id: '0', title: '', children: [
+              {
+                id: '1', title: '开发', children: [
+                  { id: '2', title: 'MDN', url: 'https://developer.mozilla.org/' },
+                  { id: '3', title: '', url: 'https://github.com/' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      sessions: {
+        getRecentlyClosed: async () => [
+          { tab: { title: '刚关的页', url: 'https://a.com/closed' } },
+          { window: { tabs: [{ title: 'W1', url: 'https://w1.com' }, { title: 'W2', url: 'https://w2.com' }] } },
+        ],
+      },
+    })
+  }
+
+  it('开关默认关闭：三个工具不可见；开启后可用', async () => {
+    mockChromeForBrowserData()
+    const off = await dispatchTool('search_history', { text: 'vite' }, ctx, [])
+    expect(off.isError).toBe(true)
+    const on = await dispatchTool('search_history', { text: 'vite' }, onCtx, [])
+    expect(on.isError).toBeFalsy()
+  })
+
+  it('search_history 列出访问时间与次数', async () => {
+    mockChromeForBrowserData()
+    const out = await dispatchTool('search_history', { text: 'vite' }, onCtx, [])
+    expect(out.text).toContain('Vite 文档')
+    expect(out.text).toContain('访问 3 次')
+    expect(out.text).toContain('https://vite.dev/guide/')
+  })
+
+  it('search_bookmarks 显示文件夹路径并按关键词过滤', async () => {
+    mockChromeForBrowserData()
+    const out = await dispatchTool('search_bookmarks', { text: 'mdn' }, onCtx, [])
+    expect(out.text).toContain('[开发] MDN')
+    expect(out.text).not.toContain('github.com')
+    // 空关键词列出全部
+    const all = await dispatchTool('search_bookmarks', {}, onCtx, [])
+    expect(all.text).toContain('github.com')
+  })
+
+  it('list_recently_closed 区分标签页与窗口', async () => {
+    mockChromeForBrowserData()
+    const out = await dispatchTool('list_recently_closed', {}, onCtx, [])
+    expect(out.text).toContain('- 标签页 刚关的页')
+    expect(out.text).toContain('窗口（2 个标签页）')
+  })
+})
+
+describe('本地输出工具（下载/通知/朗读）', () => {
+  it('download_text 以 data URL 下载并安全化文件名', async () => {
+    const calls: Array<{ url: string; filename: string }> = []
+    installChromeMock({
+      downloads: { download: async (o: { url: string; filename: string }) => { calls.push(o); return 7 } },
+    })
+    const out = await dispatchTool('download_text', { text: '# 总结\n内容', filename: 'a/b:报告?.md' }, ctx, [])
+    expect(out.isError).toBeFalsy()
+    expect(out.text).toContain('下载 ID 7')
+    expect(calls).toHaveLength(1)
+    expect(calls[0].filename).toBe('a_b_报告_.md')
+    expect(calls[0].url).toBe(`data:text/markdown;charset=utf-8,${encodeURIComponent('# 总结\n内容')}`)
+  })
+
+  it('download_text 空文本报错、缺省文件名兜底', async () => {
+    const calls: Array<{ filename: string }> = []
+    installChromeMock({
+      downloads: { download: async (o: { filename: string }) => { calls.push(o); return 1 } },
+    })
+    const empty = await dispatchTool('download_text', { text: '  ' }, ctx, [])
+    expect(empty.isError).toBe(true)
+    const out = await dispatchTool('download_text', { text: 'x' }, ctx, [])
+    expect(calls[0].filename).toBe('llm-sidebar.md')
+    expect(out.isError).toBeFalsy()
+  })
+
+  it('notify 发送 basic 通知，空正文报错', async () => {
+    const created: Array<Record<string, unknown>> = []
+    installChromeMock({
+      notifications: { create: async (o: Record<string, unknown>) => { created.push(o); return 'id-1' } },
+    })
+    const empty = await dispatchTool('notify', { message: '' }, ctx, [])
+    expect(empty.isError).toBe(true)
+    const out = await dispatchTool('notify', { message: '完成了' }, ctx, [])
+    expect(out.isError).toBeFalsy()
+    expect(created[0].type).toBe('basic')
+    expect(created[0].title).toBe('LLM Sidebar')
+    expect(created[0].message).toBe('完成了')
+    expect(String(created[0].iconUrl)).toMatch(/^data:image\/png;base64,/)
+  })
+
+  it('speak 调用 TTS 并把语速限制在 0.5–2', async () => {
+    const spoken: Array<{ text: string; opts?: { rate?: number; lang?: string } }> = []
+    installChromeMock({
+      tts: { speak: (text: string, opts: { rate?: number }, cb: () => void) => { spoken.push({ text, opts }); cb() } },
+    })
+    const out = await dispatchTool('speak', { text: '读这段', rate: 5, lang: 'zh-CN' }, ctx, [])
+    expect(out.isError).toBeFalsy()
+    expect(spoken[0].text).toBe('读这段')
+    expect(spoken[0].opts?.rate).toBe(2)
+    expect(spoken[0].opts?.lang).toBe('zh-CN')
+    const empty = await dispatchTool('speak', { text: '' }, ctx, [])
+    expect(empty.isError).toBe(true)
   })
 })
 

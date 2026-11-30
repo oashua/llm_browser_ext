@@ -42,6 +42,7 @@ export function SettingsView(props: SettingsProps) {
     Object.fromEntries(props.settings.mcpServers.map((s, i) => [i, maskHeadersJson(s.headers)])),
   )
 
+
   function set<K extends keyof Settings>(key: K, value: Settings[K]): void {
     setForm({ ...form, [key]: value })
   }
@@ -179,6 +180,14 @@ export function SettingsView(props: SettingsProps) {
       <label class="toggle-row">
         <input
           type="checkbox"
+          checked={form.allowBrowserDataAccess}
+          onChange={(e) => set('allowBrowserDataAccess', (e.target as HTMLInputElement).checked)}
+        />
+        <span>允许 agent 读取浏览历史 / 书签 / 最近关闭的标签页（开放 search_history / search_bookmarks / list_recently_closed 工具；默认关闭，AI 无法通过对话自行开启）</span>
+      </label>
+      <label class="toggle-row">
+        <input
+          type="checkbox"
           checked={form.contextUseRawHtml}
           onChange={(e) => set('contextUseRawHtml', (e.target as HTMLInputElement).checked)}
         />
@@ -237,6 +246,7 @@ export function SettingsView(props: SettingsProps) {
         >
           + 添加 MCP Server
         </button>
+
       </fieldset>
     </div>
   )

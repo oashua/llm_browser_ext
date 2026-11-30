@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mcpServers: [],
   maxPageChars: 50000,
   allowTabEnumeration: false,
+  allowBrowserDataAccess: false,
   contextUseRawHtml: false,
 }
 
@@ -39,7 +40,7 @@ export async function clearSession(): Promise<void> {
 
 const SETTINGS_KEYS = [
   'baseUrl', 'apiKey', 'model', 'systemPrompt', 'mcpServers', 'maxPageChars',
-  'allowTabEnumeration', 'contextUseRawHtml',
+  'allowTabEnumeration', 'allowBrowserDataAccess', 'contextUseRawHtml',
 ] as const
 
 // 解析导入的配置 JSON：宽松合并默认值、过滤非法 mcpServers；结构不对返回 null

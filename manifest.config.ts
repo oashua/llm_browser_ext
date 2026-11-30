@@ -8,6 +8,14 @@ export default defineManifest({
   action: {},
   side_panel: { default_path: 'src/sidepanel/index.html' },
   background: { service_worker: 'src/background/index.ts', type: 'module' },
-  permissions: ['sidePanel', 'storage', 'scripting', 'tabs', 'contextMenus'],
+  permissions: [
+    'sidePanel', 'storage', 'scripting', 'tabs', 'contextMenus', 'clipboardWrite',
+    'history', 'bookmarks', 'sessions', // 浏览数据（默认关闭，设置开启后才对 agent 可见）
+    'downloads', 'notifications', 'tts', // 本地输出：存文件/系统通知/朗读
+  ],
   host_permissions: ['<all_urls>'],
+  // 快捷键触发 action → 侧边栏（setPanelBehavior openPanelOnActionClick）
+  commands: {
+    _execute_action: { suggested_key: { default: 'Ctrl+Shift+L' }, description: '打开/切换 LLM Sidebar 侧边栏' },
+  },
 })

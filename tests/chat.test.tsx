@@ -134,3 +134,49 @@ describe('Chat 划词提问注入', () => {
     expect(input.value).toBe('> 一段术语\n\n')
   })
 })
+
+describe('Chat 复制模型回复（Markdown 源文本）', () => {
+  const MD = '**加粗** 与列表：\n\n- 项一\n- 项二\n'
+
+  it('assistant 气泡带复制按钮，点击复制原始 markdown 而非渲染 HTML', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const messages: WireMessage[] = [
+      { role: 'user', content: [{ type: 'text', text: '总结一下' }] },
+      { role: 'assistant', content: [{ type: 'text', text: MD }] },
+    ]
+    render(<Chat {...PROPS} messages={messages} />, container)
+    await flushEffects()
+
+    // 页面展示的确实是渲染后的 HTML
+    const bubble = container.querySelector('.bubble.assistant') as HTMLElement
+    expect(bubble.innerHTML).toContain('<strong>')
+
+    const btn = container.querySelector('.copy-btn') as HTMLButtonElement
+    expect(btn).toBeTruthy()
+    btn.click()
+    await flushEffects()
+    // 剪贴板收到的是 markdown 源文本
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText).toHaveBeenCalledWith(MD)
+  })
+
+  it('复制失败时按钮进入失败态且不写入剪贴板', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    render(<Chat {...PROPS} />, container)
+    await flushEffects()
+
+    const btn = container.querySelector('.copy-btn') as HTMLButtonElement
+    btn.click()
+    await flushEffects()
+    expect(btn.className).toContain('failed')
+  })
+
+  it('用户气泡与流式中的气泡不带复制按钮', async () => {
+    const messages: WireMessage[] = [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
+    render(<Chat {...PROPS} messages={messages} streamingText="生成中…" />, container)
+    await flushEffects()
+    expect(container.querySelector('.copy-btn')).toBeNull()
+  })
+})

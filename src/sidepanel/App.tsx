@@ -26,6 +26,16 @@ export function App() {
   // 工具回调里读取最新配置，避免 send() 闭包快照陈旧
   const settingsRef = useRef<Settings | null>(null)
 
+  // 工具栏图标徽章：运行中显示「…」，切到别的窗口也能一眼看到任务状态
+  const setBadge = (text: string): void => {
+    try {
+      chrome.action?.setBadgeBackgroundColor?.({ color: '#2563eb' })
+      chrome.action?.setBadgeText?.({ text })
+    } catch {
+      // 徽章仅是状态提示，失败可静默
+    }
+  }
+
   const refreshTabs = async (): Promise<void> => {
     const all = await chrome.tabs.query({})
     setTabs(all.filter((t) => t.id != null).map((t) => ({ id: t.id!, title: t.title ?? '', url: t.url ?? '' })))
@@ -124,12 +134,13 @@ export function App() {
     setSession((s) => ({ ...s, messages: history }))
     setStreaming('')
     setRunning(true)
+    setBadge('…')
     try {
       const validIds = new Set(tabs.map((t) => t.id))
       const contextIds = session.contextTabIds.filter((id) => validIds.has(id))
       // 页面快照：本轮固定（页面内容与截断长度变化从下一轮生效；其余配置走 resolve 热更新）
       const pagesSection = await buildPagesSection(settings, contextIds)
-      const system = composeSystem(settings.systemPrompt, pagesSection, settings.allowTabEnumeration)
+      const system = composeSystem(settings.systemPrompt, pagesSection, settings.allowTabEnumeration, settings.allowBrowserDataAccess)
       const tools = [...builtinTools(settings), ...mcpRef.current.flatMap((c) => c.toolDefs())]
       const ac = new AbortController()
       abortRef.current = ac
@@ -157,7 +168,7 @@ export function App() {
           const cur = settingsRef.current ?? settings
           return {
             settings: cur,
-            system: composeSystem(cur.systemPrompt, pagesSection, cur.allowTabEnumeration),
+            system: composeSystem(cur.systemPrompt, pagesSection, cur.allowTabEnumeration, cur.allowBrowserDataAccess),
             tools: [...builtinTools(cur), ...mcpRef.current.flatMap((c) => c.toolDefs())],
           }
         },
@@ -179,6 +190,7 @@ export function App() {
     } finally {
       setRunning(false)
       setStreaming('')
+      setBadge('')
       abortRef.current = null
     }
   }

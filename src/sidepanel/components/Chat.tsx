@@ -1,10 +1,45 @@
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { consumePendingSelection } from '../../background/selectionMenu'
 import type { ToolResultBlock, WireMessage } from '../../shared/types'
-import { IconSend, IconStop, IconTrash } from './icons'
+import { IconCheck, IconCopy, IconSend, IconStop, IconTrash } from './icons'
 import { renderMarkdown } from './Markdown'
 import { ToolTrace, type TraceEntry } from './ToolTrace'
 import { traceOutputFromResult } from './traceOutput'
+
+type CopyState = 'idle' | 'ok' | 'fail'
+
+// assistant 气泡 + hover 复制按钮：复制的是原始 markdown（text），
+// 而非渲染后的 HTML——页面展示用 renderMarkdown，剪贴板用源文本
+function AssistantBubble({ text }: { text: string }) {
+  const [copied, setCopied] = useState<CopyState>('idle')
+  const timerRef = useRef<number>(0)
+
+  useEffect(() => () => window.clearTimeout(timerRef.current), [])
+
+  async function copy(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied('ok')
+    } catch {
+      setCopied('fail')
+    }
+    window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => setCopied('idle'), 1500)
+  }
+
+  return (
+    <div class="msg-item">
+      <div class="bubble assistant" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
+      <button
+        class={`copy-btn${copied === 'ok' ? ' copied' : copied === 'fail' ? ' failed' : ''}`}
+        title={copied === 'fail' ? '复制失败' : '复制 Markdown'}
+        onClick={() => void copy()}
+      >
+        {copied === 'ok' ? <IconCheck /> : <IconCopy />}
+      </button>
+    </div>
+  )
+}
 
 export interface ChatProps {
   messages: WireMessage[]
@@ -91,8 +126,10 @@ export function Chat(props: ChatProps) {
         {items.map((it, i) =>
           it.kind === 'trace' ? (
             <ToolTrace key={`t${i}`} entry={it.entry!} />
+          ) : it.kind === 'assistant' ? (
+            <AssistantBubble key={`a${i}`} text={it.text!} />
           ) : (
-            <div key={i} class={`bubble ${it.kind}`} dangerouslySetInnerHTML={{ __html: renderMarkdown(it.text!) }} />
+            <div key={`u${i}`} class="bubble user" dangerouslySetInnerHTML={{ __html: renderMarkdown(it.text!) }} />
           ),
         )}
         {props.streamingText && (

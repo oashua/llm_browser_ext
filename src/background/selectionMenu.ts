@@ -24,10 +24,13 @@ export function registerSelectionMenu(): void {
 async function handleMenuClick(info: MenuClickInfo): Promise<void> {
   const text = info.selectionText?.trim()
   if (!text) return
+  // sidePanel.open 必须紧跟手势事件同步调用：任何 await 都会打断 user gesture 上下文，
+  // 导致「may only be called in response to a user interaction」而唤不起面板
+  if (info.tabId != null)
+    void chrome.sidePanel.open({ tabId: info.tabId }).catch((e) => console.error('sidePanel.open 失败', e))
   await chrome.storage.session.set({ [PENDING_SELECTION_KEY]: text })
   // 面板未开时 sendMessage 无人接收会 reject，忽略即可（以 session 暂存为准）
   chrome.runtime.sendMessage({ type: 'selection', text }).catch(() => {})
-  if (info.tabId != null) await chrome.sidePanel.open({ tabId: info.tabId })
 }
 
 // 侧边栏启动时消费暂存的选中文字（读取即清除，避免重复注入）

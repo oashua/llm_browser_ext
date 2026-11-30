@@ -13,7 +13,7 @@ function lastClickHandler(): (info: { selectionText?: string; tabId?: number }) 
 beforeEach(() => {
   const store = new Map<string, unknown>()
   const create = vi.fn()
-  const open = vi.fn()
+  const open = vi.fn().mockResolvedValue(undefined)
   const sendMessage = vi.fn().mockResolvedValue(undefined)
   const onClickedAdd = vi.fn()
   const onInstalledAdd = vi.fn()
@@ -81,5 +81,22 @@ describe('划词菜单点击', () => {
     await vi.waitFor(() => expect(chrome.sidePanel.open).toHaveBeenCalled())
     expect(await consumePendingSelection()).toBe('一段文字')
     expect(await consumePendingSelection()).toBeNull()
+  })
+
+  it('open 紧跟手势事件同步调用——storage 写入未完成时也必须已发起', async () => {
+    // sidePanel.open 要求 user gesture 上下文，任何 await 都会打断它：
+    // 模拟 storage.session.set 挂起，断言 open 仍在点击的同步段被调用
+    let resolveSet!: () => void
+    chrome.storage.session.set = vi.fn(
+      () =>
+        new Promise<void>((r) => {
+          resolveSet = r
+        }),
+    ) as unknown as typeof chrome.storage.session.set
+    const handler = lastClickHandler()
+    handler({ selectionText: 'x', tabId: 1 })
+    expect(chrome.sidePanel.open).toHaveBeenCalledWith({ tabId: 1 })
+    resolveSet()
+    await new Promise((r) => setTimeout(r, 0))
   })
 })

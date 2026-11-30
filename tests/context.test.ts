@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeSystem, formatPageContent, formatPageHtml, tabAccessNote } from '../src/sidepanel/agent/context'
+import { browserDataNote, composeSystem, formatPageContent, formatPageHtml, tabAccessNote } from '../src/sidepanel/agent/context'
 import type { PageContent } from '../src/shared/types'
 
 const pc: PageContent = {
@@ -61,6 +61,14 @@ describe('composeSystem', () => {
     expect(out).not.toContain('用户选择的上下文标签页')
     expect(out).toContain('disabled')
   })
+  it('第四参开启时附加 Browser data access 说明（缺省为关闭）', () => {
+    const on = composeSystem('BASE', '', true, true)
+    expect(on).toContain('# Browser data access')
+    expect(on).toContain('search_history')
+    const off = composeSystem('BASE', '', true)
+    expect(off).toContain('Browser data access')
+    expect(off).toContain('disabled')
+  })
 })
 
 describe('tabAccessNote', () => {
@@ -73,5 +81,19 @@ describe('tabAccessNote', () => {
     const note = tabAccessNote(false)
     expect(note).toContain('disabled')
     expect(note).not.toContain('may list all tabs')
+  })
+})
+
+describe('browserDataNote', () => {
+  it('开启时说明历史/书签工具可用', () => {
+    const note = browserDataNote(true)
+    expect(note).toContain('search_history')
+    expect(note).toContain('search_bookmarks')
+    expect(note).toContain('list_recently_closed')
+  })
+  it('关闭时引导用户到设置页开启', () => {
+    const note = browserDataNote(false)
+    expect(note).toContain('disabled')
+    expect(note).toContain('settings page')
   })
 })

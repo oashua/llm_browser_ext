@@ -18,9 +18,14 @@ export function formatPageHtml(html: string, selector: string, maxChars: number)
 }
 
 // 组装最终 system：基础提示词 + 上下文页块 + 标签页权限说明
-export function composeSystem(prompt: string, pagesSection: string, allowTabEnumeration: boolean): string {
+export function composeSystem(
+  prompt: string,
+  pagesSection: string,
+  allowTabEnumeration: boolean,
+  allowBrowserDataAccess = false,
+): string {
   const pages = pagesSection ? `${prompt}\n\n# 用户选择的上下文标签页\n\n${pagesSection}` : prompt
-  return pages + tabAccessNote(allowTabEnumeration)
+  return pages + tabAccessNote(allowTabEnumeration) + browserDataNote(allowBrowserDataAccess)
 }
 
 // 标签页访问权限说明（随 allowTabEnumeration 开关动态附加到 system）
@@ -28,4 +33,11 @@ export function tabAccessNote(enabled: boolean): string {
   return enabled
     ? '\n\n# Tab access\nlist_tabs and read_tab are enabled: you may list all browser tabs and read any tab by tabId when it helps answer.'
     : '\n\n# Tab access\nlist_tabs/read_tab are disabled. The context contains only tabs the user selected; if asked about other tabs, tell the user to select them in the tab picker.';
+}
+
+// 浏览数据访问权限说明（随 allowBrowserDataAccess 开关动态附加到 system）
+export function browserDataNote(enabled: boolean): string {
+  return enabled
+    ? '\n\n# Browser data access\nsearch_history, search_bookmarks and list_recently_closed are enabled: you may search the user\'s browsing history and bookmarks to recall pages they visited.'
+    : '\n\n# Browser data access\nsearch_history/search_bookmarks/list_recently_closed are disabled. If asked about pages the user visited before, tell them to enable "browser data access" in the settings page.';
 }

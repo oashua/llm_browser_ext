@@ -1,14 +1,21 @@
 import type { Settings, ToolContext, ToolDef, ToolOutput } from '../../../shared/types'
+import { listRecentlyClosedTool, searchBookmarksTool, searchHistoryTool } from './browserData'
 import { imagesTool } from './images'
+import { downloadTextTool, notifyTool, speakTool } from './localOutput'
 import { pageContentTool, pageHtmlTool, readTabTool } from './pageContent'
 import { screenshotTool } from './screenshot'
 import { getSettingsTool, updateSettingsTool } from './settings'
 import { listTabsTool } from './tabs'
 
-// list_tabs/read_tab 仅在设置开启 allowTabEnumeration 时注册（默认关闭，隐私边界）
-export function builtinTools(s?: Pick<Settings, 'allowTabEnumeration'>): ToolDef[] {
-  const tools = [pageContentTool, pageHtmlTool, screenshotTool, imagesTool, getSettingsTool, updateSettingsTool]
+// 浏览数据工具仅在设置开启 allowBrowserDataAccess 时注册（默认关闭，隐私边界）
+export function builtinTools(s?: Pick<Settings, 'allowTabEnumeration' | 'allowBrowserDataAccess'>): ToolDef[] {
+  const tools = [
+    pageContentTool, pageHtmlTool, screenshotTool, imagesTool,
+    getSettingsTool, updateSettingsTool,
+    downloadTextTool, notifyTool, speakTool,
+  ]
   if (s?.allowTabEnumeration) tools.push(listTabsTool, readTabTool)
+  if (s?.allowBrowserDataAccess) tools.push(searchHistoryTool, searchBookmarksTool, listRecentlyClosedTool)
   return tools
 }
 

@@ -217,6 +217,43 @@ textarea::placeholder { color: var(--text-dim); }
   border-bottom-left-radius: 4px;
 }
 
+/* assistant 气泡容器：承接原 bubble 的对齐/限宽，给复制按钮做定位锚点。
+   右侧 38px 垫区把 hover 命中区延伸到按钮位置：气泡与按钮之间不能留死区，
+   否则鼠标穿越时 hover 丢失，按钮(visibility:hidden)立即隐藏且无法再命中 */
+.msg-item {
+  position: relative;
+  align-self: flex-start;
+  max-width: calc(88% + 38px);
+  padding-right: 38px;
+}
+.msg-item .bubble { max-width: none; }
+
+/* 复制按钮：气泡右侧留白处悬浮，hover 气泡时浮现；
+   绝对定位不占布局高度，避免会话因按钮跳动 */
+.copy-btn {
+  position: absolute;
+  right: 6px;
+  top: 1px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+  z-index: 5;
+}
+.msg-item:hover .copy-btn,
+.copy-btn:focus-visible {
+  visibility: visible;
+  opacity: 1;
+}
+.copy-btn:hover { background: var(--surface-2); color: var(--text); }
+.copy-btn.copied { color: var(--ok); border-color: var(--ok); }
+.copy-btn.failed { color: var(--danger); border-color: var(--danger); }
+
 /* markdown 内容排版 */
 .bubble > :first-child { margin-top: 0; }
 .bubble > :last-child { margin-bottom: 0; }
