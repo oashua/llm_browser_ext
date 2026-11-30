@@ -10,6 +10,7 @@ export default defineManifest({
   background: { service_worker: 'src/background/index.ts', type: 'module' },
   permissions: [
     'sidePanel', 'storage', 'scripting', 'tabs', 'contextMenus', 'clipboardWrite',
+    'identity', // MCP OAuth 登录（chrome.identity.launchWebAuthFlow 弹授权窗口）
     'history', 'bookmarks', 'sessions', // 浏览数据（默认关闭，设置开启后才对 agent 可见）
     'downloads', 'notifications', 'tts', // 本地输出：存文件/系统通知/朗读
   ],

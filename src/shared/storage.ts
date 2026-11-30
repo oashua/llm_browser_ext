@@ -1,5 +1,5 @@
 import { DEFAULT_SYSTEM_PROMPT } from './defaultPrompt'
-import type { SessionState, Settings } from './types'
+import type { McpAuthStore, OAuthAuthResult, SessionState, Settings } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   baseUrl: 'https://api.anthropic.com',
@@ -38,6 +38,25 @@ export async function clearSession(): Promise<void> {
   await chrome.storage.local.remove('session')
 }
 
+
+// —— MCP OAuth 凭证（与 settings 分开存：换配置不丢登录）——
+export async function getMcpAuth(): Promise<McpAuthStore> {
+  const { mcpAuth } = (await chrome.storage.local.get('mcpAuth')) as { mcpAuth?: McpAuthStore }
+  return mcpAuth ?? {}
+}
+
+export async function saveMcpAuthEntry(serverName: string, entry: OAuthAuthResult): Promise<void> {
+  const store = await getMcpAuth()
+  store[serverName] = entry
+  await chrome.storage.local.set({ mcpAuth: store })
+}
+
+export async function clearMcpAuthEntry(serverName: string): Promise<void> {
+  const store = await getMcpAuth()
+  delete store[serverName]
+  await chrome.storage.local.set({ mcpAuth: store })
+}
+
 const SETTINGS_KEYS = [
   'baseUrl', 'apiKey', 'model', 'systemPrompt', 'mcpServers', 'maxPageChars',
   'allowTabEnumeration', 'allowBrowserDataAccess', 'contextUseRawHtml',
@@ -58,8 +77,9 @@ export function parseSettings(json: string): Settings | null {
   const merged: Settings = { ...DEFAULT_SETTINGS, ...o }
   merged.systemPrompt = merged.systemPrompt || DEFAULT_SETTINGS.systemPrompt
   if (!Array.isArray(merged.mcpServers)) merged.mcpServers = []
-  merged.mcpServers = merged.mcpServers.filter(
-    (s) => typeof s?.name === 'string' && typeof s?.url === 'string',
-  ) as Settings['mcpServers']
+  merged.mcpServers = merged.mcpServers
+    .filter((s) => typeof s?.name === 'string' && typeof s?.url === 'string')
+    // auth 只认 oauth，其余一律归为静态 headers 模式（防导入垃圾值）
+    .map((s) => ({ ...s, auth: s?.auth === 'oauth' ? ('oauth' as const) : ('none' as const) })) as Settings['mcpServers']
   return merged
 }

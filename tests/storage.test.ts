@@ -15,6 +15,18 @@ describe('parseSettings（导入解析）', () => {
     expect(parseSettings('[1,2]')).toBeNull()
     expect(parseSettings(JSON.stringify({ unknown: 1 }))).toBeNull()
   })
+  it('mcpServers 的 auth 字段规范化：oauth 保留，垃圾值归 none', () => {
+    const s = parseSettings(
+      JSON.stringify({
+        mcpServers: [
+          { name: 'notion', url: 'https://mcp.notion.com/mcp', auth: 'oauth' },
+          { name: 'weird', url: 'https://x', auth: 'garbage' },
+          { name: 'plain', url: 'https://y' },
+        ],
+      }),
+    )
+    expect(s?.mcpServers.map((m) => m.auth)).toEqual(['oauth', 'none', 'none'])
+  })
   it('mcpServers 非法结构被过滤，空 systemPrompt 回填默认', () => {
     const s = parseSettings(JSON.stringify({ model: 'm', mcpServers: 'oops' }))
     expect(s?.mcpServers).toEqual([])

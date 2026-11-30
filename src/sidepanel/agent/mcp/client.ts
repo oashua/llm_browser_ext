@@ -1,5 +1,5 @@
 import type { McpServerConfig, ToolDef } from '../../../shared/types'
-import { McpHttpTransport } from './transport'
+import { McpHttpTransport, type McpAuthProvider } from './transport'
 
 export interface McpToolInfo {
   name: string
@@ -17,8 +17,8 @@ export class McpClient {
   status: 'idle' | 'connected' | 'error' = 'idle'
   lastError = ''
 
-  constructor(public cfg: McpServerConfig) {
-    this.transport = new McpHttpTransport(cfg.url, cfg.headers)
+  constructor(public cfg: McpServerConfig, authProvider?: McpAuthProvider) {
+    this.transport = new McpHttpTransport(cfg.url, cfg.headers, authProvider)
   }
 
   async connect(): Promise<void> {

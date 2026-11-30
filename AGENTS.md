@@ -13,7 +13,7 @@
 ## 配置
 
 - 任意模型的端点，模型名和密钥（任意 Anthropic 协议兼容端点，如智谱 GLM、官方 Claude、OpenRouter）
-- 任意 mcp（仅远程 streamable HTTP server）
+- 任意 mcp（仅远程 streamable HTTP server；支持静态 token 与 OAuth 个人账号两种认证）
 - 默认一个 agent 的系统提示词，抄一个官方的（可编辑、可恢复默认）
 
 ## 支持功能细节
@@ -52,6 +52,8 @@ src/
         ├── context.ts      # 页面内容 → system 上下文块（<page>…</page>，超长截断）
         ├── tools/          # 内置工具注册表：页面文本/HTML、截图、图片、标签页、设置、浏览数据（开关保护）、下载/通知/朗读
         └── mcp/            # MCP client（streamable HTTP；工具命名 mcp__<server>__<tool>）
+            ├── oauth.ts    # OAuth 2.0 + PKCE：RFC 9470/8414 发现 → RFC 7591 动态注册 → chrome.identity 授权
+            └── auth.ts     # McpOAuthProvider：token 自动刷新/轮换/失效清理，写回 storage.local 键 mcpAuth
 tests/                      # Vitest 单测（happy-dom），mocks/chrome.ts 模拟扩展 API
 docs/superpowers/           # 设计文档与实现计划
 ```
@@ -62,6 +64,7 @@ docs/superpowers/           # 设计文档与实现计划
 - 页面读取通过 `chrome.scripting.executeScript` 按需注入，无常驻 content script。
 - 工具执行失败不抛异常中断循环，按 Anthropic 规范以 `tool_result is_error: true` 回传。
 - 会话与配置存 `chrome.storage.local`（键 `settings` / `session`）；单会话，重启恢复。
+- MCP OAuth（个人账号，如 Notion）：设置面板显式点「登录」触发，chrome.identity.launchWebAuthFlow 弹授权窗（redirect 为 chromiumapp.org）；凭证按 server 名存 `chrome.storage.local` 键 `mcpAuth`，与 settings 分离；transport 每请求带 Bearer，401 刷新后重试一次，invalid_grant 清凭证要求重登。静态 token 走 headers 路径不变。
 - 隐私边界模式：高危能力按设置开关注册工具且不可经对话开启——`allowTabEnumeration`（list_tabs/read_tab）、`allowBrowserDataAccess`（search_history/search_bookmarks/list_recently_closed）；下载/通知/TTS 为用户显式请求型输出工具，不做开关。
 
 ## 约定

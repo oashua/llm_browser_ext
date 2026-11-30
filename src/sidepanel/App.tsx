@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { composeSystem, formatPageContent, formatPageHtml } from './agent/context'
 import { runAgentLoop } from './agent/loop'
 import { McpClient } from './agent/mcp/client'
+import { createOAuthProvider } from './agent/mcp/auth'
+import { loginMcpServer } from './agent/mcp/oauth'
 import { fetchPageContent, fetchPageHtml } from './agent/tools/pageContent'
 import { builtinTools } from './agent/tools/registry'
 import { Chat } from './components/Chat'
@@ -9,8 +11,8 @@ import { IconSettings } from './components/icons'
 import { lastUserQuery } from './components/lastUser'
 import { SettingsView, type McpStatus } from './components/Settings'
 import { TabPicker, type PickerTab } from './components/TabPicker'
-import { clearSession, getSession, getSettings, saveSession, saveSettings } from '../shared/storage'
-import type { SessionState, Settings, WireMessage } from '../shared/types'
+import { clearMcpAuthEntry, clearSession, getMcpAuth, getSession, getSettings, saveMcpAuthEntry, saveSession, saveSettings } from '../shared/storage'
+import type { McpAuthStore, McpServerConfig, SessionState, Settings, WireMessage } from '../shared/types'
 
 export function App() {
   const [view, setView] = useState<'chat' | 'settings'>('chat')
@@ -21,6 +23,7 @@ export function App() {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')
   const [mcpStatuses, setMcpStatuses] = useState<McpStatus[]>([])
+  const [mcpAuth, setMcpAuth] = useState<McpAuthStore>({})
   const abortRef = useRef<AbortController | null>(null)
   const mcpRef = useRef<McpClient[]>([])
   // 工具回调里读取最新配置，避免 send() 闭包快照陈旧
@@ -44,9 +47,16 @@ export function App() {
   async function connectMcp(s: Settings): Promise<void> {
     const clients: McpClient[] = []
     const statuses: McpStatus[] = []
+    const auth = await getMcpAuth()
     for (const cfg of s.mcpServers) {
       if (!cfg.url) continue
-      const client = new McpClient(cfg)
+      // OAuth 模式：带 token 连接（过期自动刷新）；未登录给待登录状态而不是裸 401
+      const provider = cfg.auth === 'oauth' ? createOAuthProvider(cfg.name, auth[cfg.name]) : undefined
+      if (cfg.auth === 'oauth' && !provider) {
+        statuses.push({ name: cfg.name, status: 'needs-login', toolCount: 0, error: '尚未登录' })
+        continue
+      }
+      const client = new McpClient(cfg, provider)
       try {
         await client.connect()
         statuses.push({ name: cfg.name, status: 'connected', toolCount: client.tools.length, error: '' })
@@ -59,11 +69,30 @@ export function App() {
     setMcpStatuses(statuses)
   }
 
+  // 设置面板触发：弹 chrome.identity 授权窗口完成 OAuth（发现→注册→PKCE→换 token）
+  async function mcpLogin(cfg: McpServerConfig): Promise<void> {
+    const existing = (await getMcpAuth())[cfg.name]
+    const result = await loginMcpServer(cfg.url, existing)
+    await saveMcpAuthEntry(cfg.name, result)
+    setMcpAuth(await getMcpAuth())
+    // server 已在保存配置里则立即重连，让状态从「待登录」变「已连接」
+    const cur = settingsRef.current
+    if (cur?.mcpServers.some((c) => c.name === cfg.name && c.auth === 'oauth')) await connectMcp(cur)
+  }
+
+  async function mcpLogout(name: string): Promise<void> {
+    await clearMcpAuthEntry(name)
+    setMcpAuth(await getMcpAuth())
+    const cur = settingsRef.current
+    if (cur?.mcpServers.some((c) => c.name === name && c.auth === 'oauth')) await connectMcp(cur)
+  }
+
   useEffect(() => {
     void (async () => {
-      const [s, sess] = await Promise.all([getSettings(), getSession()])
+      const [s, sess, auth] = await Promise.all([getSettings(), getSession(), getMcpAuth()])
       settingsRef.current = s
       setSettings(s)
+      setMcpAuth(auth)
       // 标签页 ID 重启后不稳定：过滤已不存在的
       const all = await chrome.tabs.query({})
       const validIds = new Set(all.filter((t) => t.id != null).map((t) => t.id!))
@@ -252,6 +281,9 @@ export function App() {
         <SettingsView
           settings={settings}
           mcpStatuses={mcpStatuses}
+          mcpAuth={mcpAuth}
+          onMcpLogin={(cfg) => mcpLogin(cfg)}
+          onMcpLogout={(name) => mcpLogout(name)}
           onSave={(s) => void saveAndReconnect(s)}
           onImport={(s) => void saveAndReconnect(s)}
           onBack={() => setView('chat')}

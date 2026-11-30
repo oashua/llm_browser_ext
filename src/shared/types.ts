@@ -73,11 +73,39 @@ export interface PageContent {
   images: PageImageInfo[]
 }
 
+// —— MCP OAuth 2.0（个人账号授权，如 Notion）——
+export interface OAuthRegistration {
+  clientId: string
+  /** 动态注册返回 secret 时必须随 token 请求携带（RFC 7591） */
+  clientSecret?: string
+  redirectUri: string
+  authorizationEndpoint: string
+  tokenEndpoint: string
+  registrationEndpoint?: string
+}
+
+export interface OAuthTokens {
+  accessToken: string
+  refreshToken?: string
+  /** 毫秒时间戳；到期由 auth provider 自动刷新 */
+  expiresAt?: number
+}
+
+export interface OAuthAuthResult {
+  registration: OAuthRegistration
+  tokens: OAuthTokens
+}
+
+/** chrome.storage.local 键 mcpAuth：按 server 名索引的 OAuth 凭证 */
+export type McpAuthStore = Record<string, OAuthAuthResult>
+
 // —— 配置与会话 ——
 export interface McpServerConfig {
   name: string
   url: string
   headers?: Record<string, string>
+  /** OAuth 模式：个人账号授权（RFC 9470/8414 发现 + PKCE），none 时用静态 headers */
+  auth?: 'none' | 'oauth'
 }
 
 export interface Settings {

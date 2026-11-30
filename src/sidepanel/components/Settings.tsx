@@ -3,12 +3,12 @@ import { listModels } from '../agent/anthropic'
 import { DEFAULT_SYSTEM_PROMPT } from '../../shared/defaultPrompt'
 import { maskHeadersJson, mergeMaskedHeaders } from '../../shared/headers'
 import { parseSettings } from '../../shared/storage'
-import type { McpServerConfig, Settings } from '../../shared/types'
+import type { McpAuthStore, McpServerConfig, Settings } from '../../shared/types'
 import { IconBack, IconEye } from './icons'
 
 export interface McpStatus {
   name: string
-  status: 'idle' | 'connected' | 'error'
+  status: 'idle' | 'connected' | 'error' | 'needs-login'
   toolCount: number
   error: string
 }
@@ -16,6 +16,10 @@ export interface McpStatus {
 export interface SettingsProps {
   settings: Settings
   mcpStatuses: McpStatus[]
+  /** OAuth 登录凭证（按 server 名索引），登录/退出后由 App 刷新 */
+  mcpAuth: McpAuthStore
+  onMcpLogin: (cfg: McpServerConfig) => Promise<void>
+  onMcpLogout: (name: string) => Promise<void>
   onSave: (s: Settings) => void
   onImport: (s: Settings) => void
   onBack: () => void
@@ -41,7 +45,8 @@ export function SettingsView(props: SettingsProps) {
   const [headersDraft, setHeadersDraft] = useState<Record<number, string>>(
     Object.fromEntries(props.settings.mcpServers.map((s, i) => [i, maskHeadersJson(s.headers)])),
   )
-
+  const [authBusy, setAuthBusy] = useState<Record<number, boolean>>({})
+  const [authError, setAuthError] = useState('')
 
   function set<K extends keyof Settings>(key: K, value: Settings[K]): void {
     setForm({ ...form, [key]: value })
@@ -230,8 +235,50 @@ export function SettingsView(props: SettingsProps) {
                   ? `已连接（${st.toolCount} 工具）`
                   : st?.status === 'error'
                     ? `离线: ${st.error.slice(0, 60)}`
-                    : '未连接'}
+                    : st?.status === 'needs-login'
+                      ? '待登录'
+                      : '未连接'}
               </span>
+              <div class="mcp-auth-row">
+                <label class="auth-mode">
+                  认证
+                  <select
+                    value={srv.auth ?? 'none'}
+                    onChange={(e) => setServer(i, { auth: (e.target as HTMLSelectElement).value as 'none' | 'oauth' })}
+                  >
+                    <option value="none">静态请求头</option>
+                    <option value="oauth">OAuth 登录（个人账号）</option>
+                  </select>
+                </label>
+                {(srv.auth ?? 'none') === 'oauth' && (
+                  <>
+                    {props.mcpAuth[srv.name] ? (
+                      <span class="auth-state ok">已登录（token 过期自动刷新）</span>
+                    ) : (
+                      <span class="auth-state">未登录</span>
+                    )}
+                    <button
+                      class="ghost"
+                      disabled={authBusy[i] || !srv.url}
+                      onClick={() => {
+                        setAuthError('')
+                        setAuthBusy({ ...authBusy, [i]: true })
+                        props
+                          .onMcpLogin(srv)
+                          .catch((e) => setAuthError(e instanceof Error ? e.message : String(e)))
+                          .finally(() => setAuthBusy({ ...authBusy, [i]: false }))
+                      }}
+                    >
+                      {authBusy[i] ? '授权窗口中…' : props.mcpAuth[srv.name] ? '重新登录' : '登录'}
+                    </button>
+                    {props.mcpAuth[srv.name] && (
+                      <button class="ghost" disabled={authBusy[i]} onClick={() => void props.onMcpLogout(srv.name)}>
+                        退出登录
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
               <button class="ghost" onClick={() => setForm({ ...form, mcpServers: form.mcpServers.filter((_, j) => j !== i) })}>
                 删除
               </button>
@@ -246,7 +293,8 @@ export function SettingsView(props: SettingsProps) {
         >
           + 添加 MCP Server
         </button>
-
+        {authError && <span class="mcp-status error">{authError}</span>}
+        <span class="hint">Notion 个人账号：URL 填 https://mcp.notion.com/mcp，认证选 OAuth 登录后点「登录」；企业 token 用静态请求头模式</span>
       </fieldset>
     </div>
   )

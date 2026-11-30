@@ -396,6 +396,12 @@ textarea::placeholder { color: var(--text-dim); }
 .mcp-status { font-size: 12px; color: var(--text-dim); }
 .mcp-status.connected { color: var(--ok); }
 .mcp-status.error { color: var(--danger); }
+/* MCP 认证行：模式选择 + 登录/退出 */
+.mcp-auth-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mcp-auth-row select { height: 26px; }
+.auth-mode { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); }
+.auth-state { font-size: 12px; color: var(--text-dim); }
+.auth-state.ok { color: var(--ok); }
 .model-row { display: flex; gap: 6px; }
 .model-row input { flex: 1; min-width: 0; }
 .model-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 120px; overflow-y: auto; }
