@@ -1483,20 +1483,20 @@
       font-size: 14px;
       line-height: 1.6;
       opacity: 0;
-      animation: askCycle 22.5s infinite;
+      animation: askCycle 12.5s infinite;
     }
 
-    .ask-item:nth-child(2) span { animation-delay: 4.5s }
-    .ask-item:nth-child(3) span { animation-delay: 9s }
-    .ask-item:nth-child(4) span { animation-delay: 13.5s }
-    .ask-item:nth-child(5) span { animation-delay: 18s }
+    .ask-item:nth-child(2) span { animation-delay: 2.5s }
+    .ask-item:nth-child(3) span { animation-delay: 5s }
+    .ask-item:nth-child(4) span { animation-delay: 7.5s }
+    .ask-item:nth-child(5) span { animation-delay: 10s }
 
     /* 横向轮播：右进左出，与左右排列的指示点方向一致 */
     @keyframes askCycle {
-      0%, 4% { opacity: 0; transform: translateX(56px); }
-      8%, 18% { opacity: 1; transform: translateX(0); }
-      22%, 26% { opacity: 0; transform: translateX(-56px); }
-      26.01%, 100% { opacity: 0; transform: translateX(56px); }
+      0%, 2% { opacity: 0; transform: translateX(56px); }
+      6%, 16% { opacity: 1; transform: translateX(0); }
+      20% { opacity: 0; transform: translateX(-56px); }
+      20.01%, 100% { opacity: 0; transform: translateX(56px); }
     }
 
     .ask-dots {
@@ -1511,18 +1511,18 @@
       height: 6px;
       border-radius: 999px;
       background: var(--border-strong);
-      animation: dotCycle 22.5s infinite;
+      animation: dotCycle 12.5s infinite;
     }
 
-    .ask-dots i:nth-child(2) { animation-delay: 4.5s }
-    .ask-dots i:nth-child(3) { animation-delay: 9s }
-    .ask-dots i:nth-child(4) { animation-delay: 13.5s }
-    .ask-dots i:nth-child(5) { animation-delay: 18s }
+    .ask-dots i:nth-child(2) { animation-delay: 2.5s }
+    .ask-dots i:nth-child(3) { animation-delay: 5s }
+    .ask-dots i:nth-child(4) { animation-delay: 7.5s }
+    .ask-dots i:nth-child(5) { animation-delay: 10s }
 
     @keyframes dotCycle {
-      0%, 4% { background: var(--border-strong); transform: none; }
-      8%, 18% { background: var(--accent); transform: scale(1.4); }
-      22%, 100% { background: var(--border-strong); transform: none; }
+      0%, 2% { background: var(--border-strong); transform: none; }
+      6%, 16% { background: var(--accent); transform: scale(1.4); }
+      20%, 100% { background: var(--border-strong); transform: none; }
     }
 
     @media (prefers-reduced-motion: reduce) {
