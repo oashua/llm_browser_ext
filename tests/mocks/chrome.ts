@@ -1,6 +1,7 @@
-// 简易内存版 chrome.storage.local + 各任务自行扩展的 chrome API 注入点
+// 简易内存版 chrome.storage.local/session + 各任务自行扩展的 chrome API 注入点
 export function installChromeMock(overrides: Record<string, unknown> = {}): Map<string, unknown> {
   const store = new Map<string, unknown>()
+  const sessionStore = new Map<string, unknown>()
   const sessionRules = new Map<number, unknown>()
   const chromeMock = {
     storage: {
@@ -11,6 +12,13 @@ export function installChromeMock(overrides: Record<string, unknown> = {}): Map<
         },
         remove: async (key: string) => {
           store.delete(key)
+        },
+      },
+      // session 存储：open_tab/close_tab 登记自开标签页用（浏览器会话级）
+      session: {
+        get: async (key: string) => (sessionStore.has(key) ? { [key]: sessionStore.get(key) } : {}),
+        set: async (items: Record<string, unknown>) => {
+          for (const [k, v] of Object.entries(items)) sessionStore.set(k, v)
         },
       },
     },

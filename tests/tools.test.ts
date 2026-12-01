@@ -346,3 +346,80 @@ describe('open_tab（新建标签页，输出型动作）', () => {
     expect(out.text).toContain('Tabs cannot be edited')
   })
 })
+
+describe('close_tab（仅能关闭 agent 自开标签页）', () => {
+  function mockTabs(): { removed: number[] } {
+    const removed: number[] = []
+    let nextId = 100
+    installChromeMock({
+      tabs: {
+        create: async (o: { url?: string; active?: boolean }) => ({ id: nextId++, url: o.url ?? '', title: '' }),
+        remove: async (id: number) => {
+          removed.push(id)
+        },
+      },
+    })
+    return { removed }
+  }
+
+  it('open_tab 登记 tabId；close_tab 按 tabId 关闭并清除登记', async () => {
+    const { removed } = mockTabs()
+    const opened = await dispatchTool('open_tab', { url: 'https://example.com' }, ctx, [])
+    expect(opened.text).toContain('close_tab')
+    const closed = await dispatchTool('close_tab', { tabId: 100 }, ctx, [])
+    expect(closed.isError).toBeFalsy()
+    expect(removed).toEqual([100])
+    // 登记已清除：再关同一个会被拒绝
+    const again = await dispatchTool('close_tab', { tabId: 100 }, ctx, [])
+    expect(again.isError).toBe(true)
+    expect(again.text).toContain('拒绝')
+  })
+
+  it('拒绝关闭非 agent 打开的 tabId（remove 不被调用）', async () => {
+    const { removed } = mockTabs()
+    await dispatchTool('open_tab', { url: 'https://a.com' }, ctx, []) // 仅登记 100
+    const out = await dispatchTool('close_tab', { tabId: 7 }, ctx, [])
+    expect(out.isError).toBe(true)
+    expect(out.text).toContain('拒绝')
+    expect(removed).toEqual([])
+  })
+
+  it('不传参数关闭最近打开的一个（LIFO）', async () => {
+    const { removed } = mockTabs()
+    await dispatchTool('open_tab', { url: 'https://a.com' }, ctx, [])
+    await dispatchTool('open_tab', { url: 'https://b.com' }, ctx, [])
+    const out = await dispatchTool('close_tab', {}, ctx, [])
+    expect(out.isError).toBeFalsy()
+    expect(removed).toEqual([101])
+  })
+
+  it('all:true 关闭全部并跳过已不存在的失效 ID', async () => {
+    const removed: number[] = []
+    let nextId = 100
+    installChromeMock({
+      tabs: {
+        create: async (o: { url?: string }) => ({ id: nextId++, url: o.url ?? '', title: '' }),
+        remove: async (id: number) => {
+          if (id === 100) throw new Error('No tab with id: 100.') // 用户已手动关掉
+          removed.push(id)
+        },
+      },
+    })
+    await dispatchTool('open_tab', { url: 'https://a.com' }, ctx, [])
+    await dispatchTool('open_tab', { url: 'https://b.com' }, ctx, [])
+    const out = await dispatchTool('close_tab', { all: true }, ctx, [])
+    expect(out.isError).toBeFalsy()
+    expect(removed).toEqual([101])
+    expect(out.text).toContain('跳过 1 个')
+    // 全部清理后再 all:true → 无可关对象
+    const empty = await dispatchTool('close_tab', { all: true }, ctx, [])
+    expect(empty.isError).toBe(true)
+  })
+
+  it('从未打开过任何标签页时报错', async () => {
+    mockTabs()
+    const out = await dispatchTool('close_tab', {}, ctx, [])
+    expect(out.isError).toBe(true)
+    expect(out.text).toContain('没有打开过')
+  })
+})

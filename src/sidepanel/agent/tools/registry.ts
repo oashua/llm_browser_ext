@@ -5,7 +5,7 @@ import { downloadTextTool, notifyTool, speakTool } from './localOutput'
 import { pageContentTool, pageHtmlTool, readTabTool } from './pageContent'
 import { screenshotTool } from './screenshot'
 import { getSettingsTool, updateSettingsTool } from './settings'
-import { listTabsTool, openTabTool } from './tabs'
+import { closeTabTool, listTabsTool, openTabTool } from './tabs'
 
 // 浏览数据工具仅在设置开启 allowBrowserDataAccess 时注册（默认关闭，隐私边界）
 export function builtinTools(s?: Pick<Settings, 'allowTabEnumeration' | 'allowBrowserDataAccess'>): ToolDef[] {
@@ -13,6 +13,7 @@ export function builtinTools(s?: Pick<Settings, 'allowTabEnumeration' | 'allowBr
     pageContentTool, pageHtmlTool, screenshotTool, imagesTool,
     getSettingsTool, updateSettingsTool,
     openTabTool, // 打开新标签页：输出型动作（用户显式请求、结果可见），不随枚举开关
+    closeTabTool, // 关闭标签页：仅限 agent 自己 open_tab 打开的（撤销自己的动作），不随开关
     downloadTextTool, notifyTool, speakTool,
   ]
   if (s?.allowTabEnumeration) tools.push(listTabsTool, readTabTool)
