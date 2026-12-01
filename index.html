@@ -1442,6 +1442,104 @@
       padding: 1px 5px;
     }
 
+    /* ============ 能力轮播：一句话让 AI 动手（纯 CSS 轮播用户提问气泡） ============ */
+    .ask-car {
+      max-width: 560px;
+      margin: 0 auto;
+    }
+
+    .ask-window {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: 0 12px 32px rgba(24, 24, 27, .06);
+      overflow: hidden;
+    }
+
+    .ask-stage {
+      position: relative;
+      height: 112px;
+    }
+
+    .ask-item {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 16px;
+    }
+
+    /* 气泡视觉与 .sp-b.user 一致（深色右对齐，像用户自己发的消息） */
+    .ask-item span {
+      max-width: 86%;
+      background: var(--accent);
+      color: var(--accent-text);
+      border-radius: var(--radius);
+      border-bottom-right-radius: 4px;
+      padding: 9px 13px;
+      font-size: 14px;
+      line-height: 1.6;
+      opacity: 0;
+      animation: askCycle 22.5s infinite;
+    }
+
+    .ask-item:nth-child(2) span { animation-delay: 4.5s }
+    .ask-item:nth-child(3) span { animation-delay: 9s }
+    .ask-item:nth-child(4) span { animation-delay: 13.5s }
+    .ask-item:nth-child(5) span { animation-delay: 18s }
+
+    /* 横向轮播：右进左出，与左右排列的指示点方向一致 */
+    @keyframes askCycle {
+      0%, 4% { opacity: 0; transform: translateX(56px); }
+      8%, 18% { opacity: 1; transform: translateX(0); }
+      22%, 26% { opacity: 0; transform: translateX(-56px); }
+      26.01%, 100% { opacity: 0; transform: translateX(56px); }
+    }
+
+    .ask-dots {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px 0 0;
+    }
+
+    .ask-dots i {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      animation: dotCycle 22.5s infinite;
+    }
+
+    .ask-dots i:nth-child(2) { animation-delay: 4.5s }
+    .ask-dots i:nth-child(3) { animation-delay: 9s }
+    .ask-dots i:nth-child(4) { animation-delay: 13.5s }
+    .ask-dots i:nth-child(5) { animation-delay: 18s }
+
+    @keyframes dotCycle {
+      0%, 4% { background: var(--border-strong); transform: none; }
+      8%, 18% { background: var(--accent); transform: scale(1.4); }
+      22%, 100% { background: var(--border-strong); transform: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ask-item span,
+      .ask-dots i {
+        animation: none;
+      }
+
+      .ask-item:first-child span {
+        opacity: 1;
+      }
+
+      .ask-dots i:first-child {
+        background: var(--accent);
+      }
+    }
+
     /* ============ 隐私 ============ */
     .privacy-band {
       background: var(--surface);
@@ -2155,6 +2253,30 @@
         </div>
       </div>
 
+    </section>
+
+    <!-- ================= 能力轮播 ================= -->
+    <section class="section container" id="actions">
+      <div class="section-head">
+        <h2>一句话，让 AI 替你动手</h2>
+        <p>提问即指令：截图、存文件、开标签页、记 Notion 笔记——在侧边栏里说完就办</p>
+      </div>
+      <div class="ask-car reveal">
+        <div class="ask-window">
+          <div class="ask-stage">
+            <div class="ask-item"><span>📸 帮我把当前页面完整截图保存下来</span></div>
+            <div class="ask-item"><span>💾 把这页要点整理成 Markdown，保存成文件</span></div>
+            <div class="ask-item"><span>🔗 帮我打开 Vite 官方文档，等会儿要查配置</span></div>
+            <div class="ask-item"><span>📝 把这页的重点记到我的 Notion 笔记里</span></div>
+            <div class="ask-item"><span>🔉 把刚才的总结朗读一遍，我边听边整理</span></div>
+          </div>
+          <div class="ask-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="sp-input">
+            <span class="box">询问当前网页…（Enter 发送）</span>
+            <span class="send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg></span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ================= 隐私 ================= -->
